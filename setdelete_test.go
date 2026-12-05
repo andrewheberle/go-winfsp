@@ -3,6 +3,7 @@
 package winfsp_test
 
 import (
+	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -44,15 +45,23 @@ func (fs *setDeleteFS) recorded() []bool {
 // file's delete flag, and that the flag decides whether the file goes at
 // its last close.
 func TestSetDelete(t *testing.T) {
-	testFS := newTestFS()
-	testFS.addTestFile(`\kept.txt`, []byte(helloWorld))
-	testFS.addTestFile(`\deleted.txt`, []byte(helloWorld))
-	fs := &setDeleteFS{gofsBehaviours: gofs.New(testFS).(gofsBehaviours)}
+	// POSIX read-only handling, and files written through the mount, so
+	// the files can be deleted, as in TestMount.
+	bb, err := gofs.NewOptions(newTestFS(), gofs.WithAttribReadOnlyTransMode(gofs.AttribReadOnlyPOSIX))
+	if err != nil {
+		t.Fatalf("NewOptions: %v", err)
+	}
+	fs := &setDeleteFS{gofsBehaviours: bb.(gofsBehaviours)}
 	fspFS, err := winfsp.Mount(fs, "S:")
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
 	defer fspFS.Unmount()
+	for _, path := range []string{`S:\kept.txt`, `S:\deleted.txt`} {
+		if err := os.WriteFile(path, []byte(helloWorld), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	setDisposition(t, `S:\kept.txt`, true, false)
 	setDisposition(t, `S:\deleted.txt`, true)
