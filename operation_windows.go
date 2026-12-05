@@ -24,10 +24,9 @@ type CreateRequest struct {
 	// AllocationSize is the initial allocation size for a new file.
 	AllocationSize uint64
 
-	// DesiredAccess is the access the caller asked for, and
-	// GrantedAccess what it was granted, as FILE_* access rights.
+	// DesiredAccess is the access the caller asked for, as FILE_* access
+	// rights. What it was granted is the callback's grantedAccess.
 	DesiredAccess uint32
-	GrantedAccess uint32
 
 	// ShareAccess is the caller's share mode, as FILE_SHARE_READ,
 	// FILE_SHARE_WRITE and FILE_SHARE_DELETE flags.
@@ -86,7 +85,6 @@ func (fileSystem *FileSystemRef) CreateRequest() (CreateRequest, bool) {
 		FileAttributes: req.FileAttributes,
 		AllocationSize: req.AllocationSize,
 		DesiredAccess:  req.DesiredAccess,
-		GrantedAccess:  req.GrantedAccess,
 		ShareAccess:    req.ShareAccess,
 	}, true
 }
