@@ -113,8 +113,8 @@ func TestCreateRequest(t *testing.T) {
 			if r.req.ShareAccess != tt.share {
 				t.Errorf("ShareAccess = %#x, want %#x", r.req.ShareAccess, tt.share)
 			}
-			if r.req.GrantedAccess&windows.FILE_READ_DATA == 0 {
-				t.Errorf("GrantedAccess = %#x, want FILE_READ_DATA in it", r.req.GrantedAccess)
+			if r.req.DesiredAccess&windows.FILE_READ_DATA == 0 {
+				t.Errorf("DesiredAccess = %#x, want FILE_READ_DATA in it", r.req.DesiredAccess)
 			}
 			if got := r.req.CreateOptions >> 24; got != tt.wantDisposition {
 				t.Errorf("disposition = %d, want %d", got, tt.wantDisposition)
