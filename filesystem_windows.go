@@ -35,6 +35,7 @@ type FileSystemRef struct {
 	setBasicInfo          BehaviourSetBasicInfo
 	setFileSize           BehaviourSetFileSize
 	canDelete             BehaviourCanDelete
+	setDelete             BehaviourSetDelete
 	rename                BehaviourRename
 	getSecurity           BehaviourGetSecurity
 	setSecurity           BehaviourSetSecurity
@@ -648,6 +649,47 @@ var go_delegateCanDelete = syscall.NewCallbackCDecl(func(
 ) uintptr {
 	return uintptr(delegateCanDelete(
 		fileSystem, fileContext, filename,
+	))
+})
+
+// BehaviourSetDelete sets or clears a file's delete flag, which says
+// whether the file is deleted when its last handle is cleaned up.
+//
+// WinFSP calls it for DeleteFile, RemoveDirectory and
+// SetFileInformationByHandle with FileDispositionInfo, which can clear
+// the flag as well as set it, and may do so more than once for the
+// same file. It isn't called for a file opened with
+// FILE_DELETE_ON_CLOSE.
+//
+// It takes precedence over BehaviourCanDelete, which WinFSP calls only
+// to set the flag: implement it when the file system needs to know the
+// flag was cleared. Like CanDelete, it may refuse, such as for a
+// directory that isn't empty, but must never delete the file itself:
+// that happens in Cleanup, with FspCleanupDelete set.
+type BehaviourSetDelete interface {
+	SetDelete(
+		fs *FileSystemRef, file uintptr, name string, deleteFile bool,
+	) error
+}
+
+func delegateSetDelete(
+	fileSystem, fileContext, filename uintptr, deleteFile uint8,
+) windows.NTStatus {
+	ref := loadFileSystemRef(fileSystem)
+	if ref == nil {
+		return ntStatusNoRef
+	}
+	return convertNTStatus(ref.setDelete.SetDelete(
+		ref, fileContext, utf16PtrToString(filename), deleteFile != 0,
+	))
+}
+
+var go_delegateSetDelete = syscall.NewCallbackCDecl(func(
+	fileSystem, fileContext, filename, deleteFile uintptr,
+) uintptr {
+	// DeleteFile is a BOOLEAN, so only its low byte is set.
+	return uintptr(delegateSetDelete(
+		fileSystem, fileContext, filename, uint8(deleteFile),
 	))
 })
 
@@ -1700,6 +1742,10 @@ func Mount(
 	if inner, ok := fs.(BehaviourCanDelete); ok {
 		fileSystemRef.canDelete = inner
 		fileSystemOps.CanDelete = go_delegateCanDelete
+	}
+	if inner, ok := fs.(BehaviourSetDelete); ok {
+		fileSystemRef.setDelete = inner
+		fileSystemOps.SetDelete = go_delegateSetDelete
 	}
 	if inner, ok := fs.(BehaviourRename); ok {
 		fileSystemRef.rename = inner
